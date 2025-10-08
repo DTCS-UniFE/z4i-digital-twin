@@ -1,0 +1,20 @@
+include:
+  - path: ./mosquitto/docker-compose.yml
+
+services:
+  mqtt-publisher:
+    build: mqtt
+    environment:
+      - MQTT_BROKER_ADDRESS=mosquitto
+    depends_on:
+      - mosquitto
+  
+  modbus-server:
+    build: modbus
+    ports:
+      - 502:502
+  
+  opcua-server:
+    build: opcua
+    ports:
+      - 4840:4840

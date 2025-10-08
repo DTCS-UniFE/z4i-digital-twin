@@ -1,0 +1,57 @@
+include:
+  - path: ./server/docker-compose.yml
+
+services:
+  ad:
+    build: AD/
+    ports:
+      - 5001:5000
+      - 6001:6000
+    environment:
+      - MQTT_BROKER_ADDRESS=${MQTT_BROKER_ADDRESS}
+      - MQTT_BROKER_PORT=${MQTT_BROKER_PORT}
+      - USERNAME=${USERNAME}
+      - PASSWORD=${PASSWORD}
+    depends_on:
+      - mosquitto
+      - mqtt-publisher
+    #develop:
+    #  watch:
+    #    - action: rebuild
+    #      path: AD/
+    #      target: app/
+
+  dmg:
+    build: DMG/
+    ports:
+      - 5000:5000
+      - 6000:6000
+    environment:
+      - OPCUA_ADDRESS=${OPCUA_ADDRESS}
+      - OPCUA_CLIENT_URI=${OPCUA_CLIENT_URI}
+      - MODBUS_HOST=${MODBUS_HOST}
+      - MODBUS_PORT=${MODBUS_PORT}
+      - USERNAME=${USERNAME}
+      - PASSWORD=${PASSWORD}
+    depends_on:
+      - opcua-server
+      - modbus-server
+    #develop:
+    #  watch:
+    #    - action: rebuild
+    #      path: DMG/
+    #      target: app/
+
+  # tests:
+  #   build: tests/
+  #   environment:
+  #     # Need to add https:// !
+  #     - DMG_ENDPOINT=https://dmg:5000
+  #     # 5000 is the container port, 5001 is the port mapped on the host
+  #     - AD_ENDPOINT=https://ad:5000
+  #     # Credentials
+  #     - USERNAME=${USERNAME}
+  #     - PASSWORD=${PASSWORD}
+  #   depends_on:
+  #     - ad
+  #     - dmg

@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Firewall ZTA{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Dashboard Firewall ZTA</h1>
+        <button class="btn btn-primary" data-toggle="modal" data-target="#ruleModal">
+            <i class="fas fa-plus-circle"></i> Crea Nuova Regola
+        </button>
+    </div>
+
+    {% if error %}
+    <div class="alert alert-danger">
+        <i class="fas fa-exclamation-triangle"></i> {{ error }}
+    </div>
+    {% endif %}
+
+    <!-- System Status Card -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="card-title mb-0">Stato Firewall</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="dt-status-card text-center">
+                        <h4>Connessione API</h4>
+                        <div id="firewall-api-indicator" class="status-indicator bg-warning mb-2"></div>
+                        <p id="firewall-api-status">Verifica in corso...</p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="stat-box text-center">
+                        <h2 id="active-rules-count">-</h2>
+                        <p>Regole Attive</p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="stat-box text-center">
+                        <h2 id="total-rules-count">-</h2>
+                        <p>Regole Totali</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters and Search -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="card-title mb-0">Filtri e Ricerca</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="dt-filter">Filtra per Digital Twin</label>
+                        <select id="dt-filter" class="form-control">
+                            <option value="all">Tutti</option>
+                            <option value="SISMA">SISMA</option>
+                            <option value="DMG">DMG</option>
+                            <option value="none">Nessun DT</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="state-filter">Filtra per Stato</label>
+                        <select id="state-filter" class="form-control">
+                            <option value="all">Tutti</option>
+                            <option value="Attiva">Attiva</option>
+                            <option value="Disattiva">Disattiva</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="rule-search">Cerca Regola</label>
+                        <input type="text" id="rule-search" class="form-control" placeholder="Nome, IP, Porta...">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rules Table -->
+    {% if rules %}
+    <div class="card">
+        <div class="card-header">
+            <h5 class="card-title mb-0">Regole Firewall</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover" id="rules-table">
+                    <thead>
+                        <tr>
+                            <th>Digital Twin</th>
+                            <th>Nome Regola</th>
+                            <th>Dettagli Regola</th>
+                            <th>Action</th>
+                            <th class="text-center">Stato</th>
+                            <th class="text-center">Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rule in rules %}
+                        <tr class="rule-row" data-uuid="{{ rule.uuid }}">
+                            <td data-dt="{{ rule.dt }}">
+                                {% if rule.dt %}
+                                <span class="badge badge-info">{{ rule.dt }}</span>
+                                {% else %}
+                                <span class="badge badge-secondary">Generico</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ rule.name }}</td>
+                            <td>
+                                <small>
+                                    <strong>Sorgente:</strong> {{ rule.source }}<br>
+                                    <strong>Destinazione:</strong> {{ rule.destination }}<br>
+                                    <strong>Protocollo:</strong> {{ rule.protocol }}<br>
+                                    <strong>Porta:</strong> {{ rule.port }}
+                                </small>
+                            </td>
+                            <td>
+                                <span
+                                    class="badge {% if rule.action == 'pass' %}badge-success{% else %}badge-danger{% endif %}">
+                                    {{ rule.action|upper }}
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <span
+                                    class="badge {% if rule.state == 'Attiva' %}badge-success{% else %}badge-danger{% endif %} rule-state">
+                                    {{ rule.state }}
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <div class="btn-group" role="group">
+                                    <button type="button" class="btn btn-info btn-sm edit-rule"
+                                        data-uuid="{{ rule.uuid }}" data-toggle="modal" data-target="#ruleModal">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-danger btn-sm delete-rule"
+                                        data-uuid="{{ rule.uuid }}">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                    <button type="button"
+                                        class="btn btn-sm toggle-rule {% if rule.state == 'Attiva' %}btn-warning{% else %}btn-success{% endif %}"
+                                        data-uuid="{{ rule.uuid }}" data-state="{{ rule.state }}">
+                                        <i class="fas fa-power-off"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="alert alert-info">
+        <i class="fas fa-info-circle"></i> Nessuna regola trovata. Crea una nuova regola per iniziare.
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal per creare/modificare regola -->
+<div class="modal fade" id="ruleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="modalTitle">Crea/Modifica Regola Firewall</h5>
+                <button type="button" class="close text-white" data-dismiss="modal">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <form id="ruleForm" action="{{ url_for('firewall.config_firewall') }}" method="POST">
+                <div class="modal-body">
+                    <input type="hidden" name="action" id="formAction" value="create">
+                    <input type="hidden" name="rule_uuid" id="ruleUUID">
+
+                    <div class="form-group">
+                        <label>Digital Twin <small>(opzionale)</small></label>
+                        <select name="dt_id" id="dt_id" class="form-control">
+                            <option value="">Nessuno</option>
+                            <option value="1">SISMA</option>
+                            <option value="2">DMG</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Nome Regola</label>
+                        <input type="text" name="name" id="ruleName" class="form-control" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Action</label>
+                        <select name="rule_action" id="ruleAction" class="form-control" required>
+                            <option value="pass">Pass</option>
+                            <option value="block">Block</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Sorgente (IP/Network)</label>
+                        <input type="text" name="source" id="ruleSource" class="form-control"
+                            placeholder="es. 192.168.1.0/24" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Destinazione (IP/Network)</label>
+                        <input type="text" name="destination" id="ruleDestination" class="form-control"
+                            placeholder="es. 192.168.2.100" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Protocollo</label>
+                        <select name="protocol" id="ruleProtocol" class="form-control" required>
+                            <option value="tcp">TCP</option>
+                            <option value="udp">UDP</option>
+                            <option value="any">Any</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Porta <small>(opzionale)</small></label>
+                        <input type="number" name="port" id="rulePort" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Chiudi</button>
+                    <button type="submit" class="btn btn-primary">Salva</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="/static/firewall.js"></script>
+<script src="/static/zta-debug.js"></script>
+
+{% endblock %}

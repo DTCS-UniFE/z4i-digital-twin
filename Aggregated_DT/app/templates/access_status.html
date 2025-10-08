@@ -1,0 +1,283 @@
+{% extends 'base.html' %}
+
+{% block title %}Stato ZTA Industria 4.0{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h1 class="mb-4">Stato Accessi Zero Trust</h1>
+
+    <!-- Diagramma Visuale delle Porte -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">Visualizzazione Porte Just-in-Time</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <!-- SISMA Port Status -->
+                        <div class="col-md-6 text-center">
+                            <h4>SISMA</h4>
+                            <div class="port-container">
+                                <div id="sisma-port" class="port closed">
+                                    <i class="fas fa-door-closed fa-5x"></i>
+                                </div>
+                                <div class="port-status mt-2">
+                                    <span id="sisma-status-text" class="badge badge-danger">CHIUSO</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- DMG Port Status -->
+                        <div class="col-md-6 text-center">
+                            <h4>DMG</h4>
+                            <div class="port-container">
+                                <div id="dmg-port" class="port closed">
+                                    <i class="fas fa-door-closed fa-5x"></i>
+                                </div>
+                                <div class="port-status mt-2">
+                                    <span id="dmg-status-text" class="badge badge-danger">CHIUSO</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Access Timeline -->
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <h5 class="text-center mb-3">Timeline Accessi</h5>
+                            <div id="access-timeline" class="timeline">
+                                <!-- Timeline sarà popolata dinamicamente via JavaScript -->
+                                <p class="text-center text-muted">Caricamento timeline accessi...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistiche Generali -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <h2 id="total-accesses">{{ total_accesses }}</h2>
+                    <p class="mb-0">Accessi Totali</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <h2 id="active-accesses-count">{{ active_accesses }}</h2>
+                    <p class="mb-0">Accessi Attivi</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <h2>{{ avg_duration|round(3) }}s</h2>
+                    <p class="mb-0">Durata Media</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <h2>{{ success_rate|round(1) }}%</h2>
+                    <p class="mb-0">Tasso Successo</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Grafici Statistici -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">Accessi per Ora</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="hourlyChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">Accessi per Risorsa</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="resourceChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Accessi Attivi in Tempo Reale -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">Accessi Attivi in Tempo Reale</h5>
+                </div>
+                <div class="card-body" id="active-accesses">
+                    {% for access in access_history if access.status == 'active' %}
+                    <div class="alert alert-success active-access" data-resource="{{ access.dt_name }}" role="alert">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="fas fa-lock-open mr-2"></i>
+                                <strong>{{ access.dt_name }}</strong> - {{ access.action }}
+                                <br>
+                                <small>Utente: {{ access.user_id }} | Iniziato: {{
+                                    access.timestamp|timestamp_to_datetime }}</small>
+                            </div>
+                            <div>
+                                <span class="badge badge-success">ATTIVO</span>
+                                <div class="spinner-border spinner-border-sm text-success ml-2" role="status">
+                                    <span class="sr-only">Loading...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="text-muted text-center">Nessun accesso attivo al momento</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cronologia Accessi -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Cronologia Accessi ZTA</h5>
+            <div class="btn-group">
+                <button class="btn btn-outline-primary btn-sm filter-access active" data-filter="all">Tutti</button>
+                <button class="btn btn-outline-primary btn-sm filter-access" data-filter="sisma">Solo SISMA</button>
+                <button class="btn btn-outline-primary btn-sm filter-access" data-filter="dmg">Solo DMG</button>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Risorsa</th>
+                            <th>Azione</th>
+                            <th>Utente</th>
+                            <th>Durata</th>
+                            <th>Stato</th>
+                        </tr>
+                    </thead>
+                    <tbody id="access-history">
+                        {% for access in access_history[:10] %}
+                        <tr class="access-row {{ access.dt_name|lower if access.dt_name else '' }}">
+                            <td>{{ access.timestamp|timestamp_to_datetime }}</td>
+                            <td>
+                                <span class="badge badge-primary">{{ access.dt_name }}</span>
+                            </td>
+                            <td>{{ access.action }}</td>
+                            <td>User {{ access.user_id }}</td>
+                            <td>
+                                {% if access.duration %}
+                                {{ access.duration|round(3) }}s
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if access.status == 'completed' %}
+                                <span class="badge badge-success">Completato</span>
+                                {% elif access.status == 'active' %}
+                                <span class="badge badge-warning">Attivo</span>
+                                {% else %}
+                                <span class="badge badge-secondary">{{ access.status }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if access_history|length > 10 %}
+            <div class="text-center p-3">
+                <button class="btn btn-outline-primary btn-sm" id="show-all-access">
+                    Mostra tutto lo storico
+                </button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Modal per storico completo -->
+    <div class="modal fade" id="fullAccessHistoryModal" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Storico Completo Accessi ZTA</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="table-responsive" style="max-height: 600px; overflow-y: auto;">
+                        <table class="table table-hover">
+                            <thead style="position: sticky; top: 0; background-color: #fff; z-index: 1;">
+                                <tr>
+                                    <th>Timestamp</th>
+                                    <th>Risorsa</th>
+                                    <th>Azione</th>
+                                    <th>Utente</th>
+                                    <th>Durata</th>
+                                    <th>Stato</th>
+                                </tr>
+                            </thead>
+                            <tbody id="full-access-history">
+                                {% for access in access_history %}
+                                <tr class="access-row {{ access.dt_name|lower if access.dt_name else '' }}">
+                                    <td>{{ access.timestamp|timestamp_to_datetime }}</td>
+                                    <td>
+                                        <span
+                                            class="badge {% if access.dt_name == 'SISMA' %}badge-info{% else %}badge-primary{% endif %}">
+                                            {{ access.dt_name }}
+                                        </span>
+                                    </td>
+                                    <td>{{ access.action }}</td>
+                                    <td>User {{ access.user_id }}</td>
+                                    <td>
+                                        {% if access.duration %}
+                                        {{ access.duration|round(3) }}s
+                                        {% else %}
+                                        -
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if access.status == 'completed' %}
+                                        <span class="badge badge-success">Completato</span>
+                                        {% elif access.status == 'active' %}
+                                        <span class="badge badge-warning">Attivo</span>
+                                        {% else %}
+                                        <span class="badge badge-secondary">{{ access.status }}</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Chiudi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="/static/access_status.js"></script>
+
+{% endblock %}

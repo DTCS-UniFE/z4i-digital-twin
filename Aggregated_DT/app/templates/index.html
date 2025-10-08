@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard Industria 4.0 ZTA{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Dashboard ZTA Industria 4.0</h5>
+                    <div>
+                        <button class="btn btn-light btn-sm" id="refresh-data">
+                            <i class="fas fa-sync-alt"></i> Aggiorna Dati
+                        </button>
+                        <span class="ml-2 text-muted" id="last-update"></span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="dt-status-card text-center">
+                                <h4>SISMA</h4>
+                                <div id="sisma-status-indicator" class="status-indicator bg-danger mb-2"></div>
+                                <p id="sisma-status">Stato: Verifica in corso...</p>
+                                <div class="btn-group mt-2">
+                                    <a href="{{ url_for('traffic.traffic_dashboard') }}" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-chart-line"></i> Traffico
+                                    </a>
+                                    <button id="fetch-sisma-data" class="btn btn-success btn-sm">
+                                        <i class="fas fa-sync"></i> Aggiorna
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="dt-status-card text-center">
+                                <h4>DMG</h4>
+                                <div id="dmg-status-indicator" class="status-indicator bg-danger mb-2"></div>
+                                <p id="dmg-status">Stato: Verifica in corso...</p>
+                                <div class="btn-group mt-2">
+                                    <a href="{{ url_for('traffic.traffic_dashboard') }}" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-chart-line"></i> Traffico
+                                    </a>
+                                    <button id="fetch-dmg-data" class="btn btn-success btn-sm">
+                                        <i class="fas fa-sync"></i> Aggiorna
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <h2>Dati SISMA <span class="badge badge-primary" id="sisma-data-count">0</span></h2>
+            <div id="sisma-status-message" class="alert alert-warning d-none mb-2">
+                <i class="fas fa-clock"></i> Dati dell'ultimo momento di connessione
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered">
+                    <thead class="bg-light">
+                        <tr>
+                            <th>Endpoint</th>
+                            <th>Stato</th>
+                            <th>Dispositivo</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sisma-data-table">
+                        <tr>
+                            <td colspan="4" class="text-center">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="sr-only">Caricamento...</span>
+                                </div>
+                                <p class="mt-2">Caricamento dati SISMA...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <h2>Dati DMG <span class="badge badge-primary" id="dmg-data-count">0</span></h2>
+            <div id="dmg-status-message" class="alert alert-warning d-none mb-2">
+                <i class="fas fa-clock"></i> Dati dell'ultimo momento di connessione
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered">
+                    <thead class="bg-light">
+                        <tr>
+                            <th>Endpoint</th>
+                            <th>Stato</th>
+                            <th>Macchina</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dmg-data-table">
+                        <tr>
+                            <td colspan="4" class="text-center">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="sr-only">Caricamento...</span>
+                                </div>
+                                <p class="mt-2">Caricamento dati DMG...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="card-title mb-0">Stato Sistema ZTA</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="stat-box text-center">
+                                <h2 id="digital-twin-count">-</h2>
+                                <p>Digital Twin Connessi</p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="stat-box text-center">
+                                <h2 id="firewall-rules-count">-</h2>
+                                <p>Regole Firewall</p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="stat-box text-center">
+                                <h2 id="zta-access-count">-</h2>
+                                <p>Accessi ZTA</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <h6>Ultimo aggiornamento sistema:</h6>
+                        <p id="system-last-update">Caricamento...</p>
+                        <div class="progress">
+                            <div id="system-health-bar" class="progress-bar bg-success" role="progressbar"
+                                style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal per visualizzare i dettagli -->
+<div class="modal fade" id="dataDetailModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="dataDetailTitle">Dettagli Dati</h5>
+                <button type="button" class="close text-white" data-dismiss="modal">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="dataDetailContent">
+                <!-- I dati verranno caricati qui dinamicamente -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Chiudi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/index.js"></script>
+{% endblock %}

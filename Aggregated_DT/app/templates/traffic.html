@@ -1,0 +1,608 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard Traffico ZTA{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="text-primary">Dashboard Traffico ZTA</h1>
+        <div id="refresh-traffic" class="btn btn-outline-primary">
+            <i class="fas fa-sync-alt"></i> Aggiorna Dati
+        </div>
+    </div>
+
+    {% if error %}
+    <div class="alert alert-danger alert-dismissible fade show">
+        <i class="fas fa-exclamation-triangle"></i> {{ error }}
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+        </button>
+    </div>
+    {% endif %}
+
+    <div class="row">
+        <!-- SISMA Traffic Card -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0 text-primary">
+                            Traffico SISMA
+                            {% if sisma_connected %}
+                            <span id="sisma-status-badge" class="badge badge-pill 
+                                    {% if sisma_traffic_open %}
+                                        badge-success
+                                    {% else %}
+                                        badge-danger
+                                    {% endif %}">
+                                {% if sisma_traffic_open %}
+                                Aperto
+                                {% else %}
+                                Chiuso
+                                {% endif %}
+                            </span>
+                            {% else %}
+                            <span id="sisma-status-badge" class="badge badge-pill badge-secondary">
+                                Non Connesso
+                            </span>
+                            {% endif %}
+                        </h5>
+                        <span class="badge badge-primary request-badge">{{ sisma_data|length }} richieste</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Status Indicator -->
+                    <div class="status-card mb-4 text-center">
+                        {% if sisma_connected %}
+                        <div id="sisma-status-indicator" class="status-indicator-large mx-auto 
+                                {% if sisma_traffic_open %}
+                                    online
+                                {% else %}
+                                    offline
+                                {% endif %}"
+                            title="Traffico {% if sisma_traffic_open %}Aperto{% else %}Chiuso{% endif %}">
+                        </div>
+                        {% else %}
+                        <div id="sisma-status-indicator" class="status-indicator-large mx-auto disconnected"
+                            title="Digital Twin Non Connesso">
+                        </div>
+                        {% endif %}
+                        <div class="text-center mt-3">
+                            <h4>SISMA</h4>
+                            {% if sisma_connected %}
+                            {% if sisma_traffic|length > 0 %}
+                            <p id="sisma-status" class="text-muted">
+                                Stato connessione: <strong>Connesso</strong><br>
+                                Stato traffico: <strong>{{ 'Aperto' if sisma_traffic_open else 'Chiuso' }}</strong>
+                                {% if sisma_traffic and sisma_traffic[-1] %}
+                                dal {{ sisma_traffic[-1].timestamp|timestamp_to_datetime }}
+                                {% endif %}
+                            </p>
+                            {% endif %}
+                            {% else %}
+                            <p id="sisma-status" class="text-danger">
+                                <i class="fas fa-exclamation-circle"></i> Digital Twin Non Connesso
+                            </p>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Traffic Controls -->
+                    <div class="traffic-controls mb-4 text-center">
+                        <div class="btn-group">
+                            <button type="button" class="btn btn-success btn-lg traffic-action" data-target="sisma"
+                                data-action="open" {% if not sisma_connected or not can_change_sisma %}disabled{% endif
+                                %}>
+                                <i class="fas fa-play"></i> Apri Traffico
+                            </button>
+                            <button type="button" class="btn btn-danger btn-lg traffic-action" data-target="sisma"
+                                data-action="close" {% if not sisma_connected or not can_change_sisma %}disabled{% endif
+                                %}>
+                                <i class="fas fa-stop"></i> Chiudi Traffico
+                            </button>
+                        </div>
+                        {% if not sisma_connected %}
+                        <div class="alert alert-warning mt-2">
+                            <i class="fas fa-exclamation-triangle"></i> Il Digital Twin non è raggiungibile. Impossibile
+                            modificare lo stato del traffico.
+                        </div>
+                        {% elif not can_change_sisma %}
+                        <div class="alert alert-info mt-2">
+                            <i class="fas fa-info-circle"></i> Operazione recente: attendi qualche secondo prima di
+                            poter modificare nuovamente lo stato.
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Traffic Chart -->
+                    <div class="chart-container">
+                        <canvas id="sismaChart" height="250"></canvas>
+                    </div>
+
+                    <!-- Hidden data for JavaScript -->
+                    <script type="application/json" id="sisma-data-json">
+                        {{ sisma_data|tojson|safe }}
+                    </script>
+                    <script type="application/json" id="sisma-traffic-json">
+                        {{ sisma_traffic|tojson|safe }}
+                    </script>
+                </div>
+            </div>
+
+            <!-- SISMA Access Stats Card -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 text-primary">Statistiche Accesso SISMA</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="stat-box text-center">
+                                <h3 id="sisma-mean">{{ sisma_mean|round(2) if sisma_mean else 0 }}s</h3>
+                                <p>Tempo Medio <small class="text-muted">(Oggi)</small></p>
+                            </div>
+                            <div class="stat-box text-center">
+                                <h3 id="sisma-max">{{ sisma_max|round(2) if sisma_max else 0 }}s</h3>
+                                <p>Tempo Massimo <small class="text-muted">(Oggi)</small></p>
+                            </div>
+                            <div class="stat-box text-center">
+                                <h3 id="sisma-toggle-count">
+                                    {{ sisma_daily_toggles }}
+                                </h3>
+                                <p>Modifiche Oggi</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Success Rate Progress Bar -->
+                    <div class="mt-4">
+                        <h6 class="mb-2">Tasso di successo connessioni</h6>
+                        <div class="progress" style="height: 15px;">
+                            {% set success_rate = 0 %}
+                            {% if sisma_data and sisma_data|length > 0 %}
+                            {% if sisma_data[-1].total_count and sisma_data[-1].total_count > 0 and
+                            sisma_data[-1].success_count %}
+                            {% set success_rate = (sisma_data[-1].success_count / sisma_data[-1].total_count *
+                            100)|round(1) %}
+                            {% endif %}
+                            {% endif %}
+                            <div class="progress-bar bg-success" role="progressbar" style="width: {{ success_rate }}%"
+                                aria-valuenow="{{ success_rate }}" aria-valuemin="0" aria-valuemax="100">
+                                {{ success_rate }}%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- DMG Traffic Card -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0 text-primary">
+                            Traffico DMG
+                            {% if dmg_connected %}
+                            <span id="dmg-status-badge" class="badge badge-pill 
+                                    {% if dmg_traffic_open %}
+                                        badge-success
+                                    {% else %}
+                                        badge-danger
+                                    {% endif %}">
+                                {% if dmg_traffic_open %}
+                                Aperto
+                                {% else %}
+                                Chiuso
+                                {% endif %}
+                            </span>
+                            {% else %}
+                            <span id="dmg-status-badge" class="badge badge-pill badge-secondary">
+                                Non Connesso
+                            </span>
+                            {% endif %}
+                        </h5>
+                        <span class="badge badge-primary request-badge">{{ dmg_data|length }} richieste</span>
+                    </div>
+                </div>
+
+
+                <div class="card-body">
+                    <!-- Status Indicator -->
+                    <div class="status-card mb-4 text-center">
+                        {% if dmg_connected %}
+                        <div id="dmg-status-indicator" class="status-indicator-large mx-auto 
+                                {% if dmg_traffic_open %}
+                                    online
+                                {% else %}
+                                    offline
+                                {% endif %}"
+                            title="Traffico {% if dmg_traffic_open %}Aperto{% else %}Chiuso{% endif %}">
+                        </div>
+                        {% else %}
+                        <div id="dmg-status-indicator" class="status-indicator-large mx-auto disconnected"
+                            title="Digital Twin Non Connesso">
+                        </div>
+                        {% endif %}
+                        <div class="text-center mt-3">
+                            <h4>DMG</h4>
+                            {% if dmg_connected %}
+                            {% if dmg_traffic|length > 0 %}
+                            <p id="dmg-status" class="text-muted">
+                                Stato connessione: <strong>Connesso</strong><br>
+                                Stato traffico: <strong>{{ 'Aperto' if dmg_traffic_open else 'Chiuso' }}</strong>
+                                {% if dmg_traffic and dmg_traffic[-1] %}
+                                dal {{ dmg_traffic[-1].timestamp|timestamp_to_datetime }}
+                                {% endif %}
+                            </p>
+                            {% endif %}
+                            {% else %}
+                            <p id="dmg-status" class="text-danger">
+                                <i class="fas fa-exclamation-circle"></i> Digital Twin Non Connesso
+                            </p>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Traffic Controls -->
+                    <div class="traffic-controls mb-4 text-center">
+                        <div class="btn-group">
+                            <button type="button" class="btn btn-success btn-lg traffic-action" data-target="dmg"
+                                data-action="open" {% if not dmg_connected or not can_change_dmg %}disabled{% endif %}>
+                                <i class="fas fa-play"></i> Apri Traffico
+                            </button>
+                            <button type="button" class="btn btn-danger btn-lg traffic-action" data-target="dmg"
+                                data-action="close" {% if not dmg_connected or not can_change_dmg %}disabled{% endif %}>
+                                <i class="fas fa-stop"></i> Chiudi Traffico
+                            </button>
+                        </div>
+                        {% if not dmg_connected %}
+                        <div class="alert alert-warning mt-2">
+                            <i class="fas fa-exclamation-triangle"></i> Il Digital Twin non è raggiungibile. Impossibile
+                            modificare lo stato del traffico.
+                        </div>
+                        {% elif not can_change_dmg %}
+                        <div class="alert alert-info mt-2">
+                            <i class="fas fa-info-circle"></i> Operazione recente: attendi qualche secondo prima di
+                            poter modificare nuovamente lo stato.
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Traffic Chart -->
+                    <div class="chart-container">
+                        <canvas id="dmgChart" height="250"></canvas>
+                    </div>
+
+                    <!-- Hidden data for JavaScript -->
+                    <script type="application/json" id="dmg-data-json">
+                        {{ dmg_data|tojson|safe }}
+                    </script>
+                    <script type="application/json" id="dmg-traffic-json">
+                        {{ dmg_traffic|tojson|safe }}
+                    </script>
+                </div>
+            </div>
+
+            <!-- DMG Access Stats Card -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 text-primary">Statistiche Accesso DMG</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="stat-box text-center">
+                                <h3 id="dmg-mean">{{ dmg_mean|round(2) if dmg_mean else 0 }}s</h3>
+                                <p>Tempo Medio <small class="text-muted">(Oggi)</small></p>
+                            </div>
+                            <div class="stat-box text-center">
+                                <h3 id="dmg-max">{{ dmg_max|round(2) if dmg_max else 0 }}s</h3>
+                                <p>Tempo Massimo <small class="text-muted">(Oggi)</small></p>
+                            </div>
+                            <div class="stat-box text-center">
+                                <h3 id="dmg-toggle-count">
+                                    {{ dmg_daily_toggles }}
+                                </h3>
+                                <p>Modifiche Oggi</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Success Rate Progress Bar -->
+                    <div class="mt-4">
+                        <h6 class="mb-2">Tasso di successo connessioni</h6>
+                        <div class="progress" style="height: 15px;">
+                            {% set success_rate = 0 %}
+                            {% if dmg_data and dmg_data|length > 0 %}
+                            {% if dmg_data[-1].total_count and dmg_data[-1].total_count > 0 and
+                            dmg_data[-1].success_count %}
+                            {% set success_rate = (dmg_data[-1].success_count / dmg_data[-1].total_count * 100)|round %}
+                            {% endif %}
+                            {% endif %}
+                            <div class="progress-bar bg-success" role="progressbar" style="width: {{ success_rate }}%"
+                                aria-valuenow="{{ success_rate }}" aria-valuemin="0" aria-valuemax="100">
+                                {{ success_rate }}%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Traffic Statistics Dashboard -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                    <h5 class="mb-0 text-primary">Statistiche Traffico</h5>
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <div class="btn-group float-right">
+                                <button class="btn btn-sm btn-outline-primary period-selector active"
+                                    data-period="day">Giornaliero</button>
+                                <button class="btn btn-sm btn-outline-primary period-selector"
+                                    data-period="week">Settimanale</button>
+                                <button class="btn btn-sm btn-outline-primary period-selector"
+                                    data-period="month">Mensile</button>
+                                <button class="btn btn-sm btn-outline-primary period-selector"
+                                    data-period="all">Tutti</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <canvas id="trafficActivityChart" height="250"></canvas>
+                        </div>
+                        <div class="col-md-6">
+                            <canvas id="dailyTrafficStatsChart" height="250"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Traffic History Card -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Storico Modifiche Traffico</h5>
+            <div class="btn-group">
+                <button class="btn btn-outline-primary btn-sm filter-traffic active" data-filter="all">Tutti</button>
+                <button class="btn btn-outline-primary btn-sm filter-traffic" data-filter="sisma">Solo SISMA</button>
+                <button class="btn btn-outline-primary btn-sm filter-traffic" data-filter="dmg">Solo DMG</button>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Digital Twin</th>
+                            <th>Azione</th>
+                            <th>Stato</th>
+                        </tr>
+                    </thead>
+                    <tbody id="traffic-history-tbody">
+                        {% set combined_traffic = [] %}
+                        {% for item in sisma_traffic %}
+                        {% set _ = combined_traffic.append({'dt': 'SISMA', 'timestamp': item.timestamp, 'status':
+                        item.status}) %}
+                        {% endfor %}
+                        {% for item in dmg_traffic %}
+                        {% set _ = combined_traffic.append({'dt': 'DMG', 'timestamp': item.timestamp, 'status':
+                        item.status}) %}
+                        {% endfor %}
+
+                        {% set sorted_traffic = combined_traffic|sort(attribute='timestamp', reverse=true) %}
+                        {% for item in sorted_traffic[:10] %} <!-- Mostra solo le prime 10 righe -->
+                        <tr class="traffic-row {{ item.dt|lower }}">
+                            <td>{{ item.timestamp|timestamp_to_datetime }}</td>
+                            <td>
+                                <span
+                                    class="badge {% if item.dt == 'SISMA' %}badge-info{% else %}badge-primary{% endif %}">
+                                    {{ item.dt }}
+                                </span>
+                            </td>
+                            <td>
+                                <span
+                                    class="badge {% if item.status == 'open' %}badge-success{% else %}badge-danger{% endif %}">
+                                    {{ 'Apertura' if item.status == 'open' else 'Chiusura' }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if item == sorted_traffic[0] or
+                                (item.dt != sorted_traffic[loop.index0-1].dt and
+                                sorted_traffic[loop.index0-1].timestamp > item.timestamp) %}
+                                <span class="badge badge-secondary">Precedente</span>
+                                {% elif loop.index0 > 0 and item.dt == sorted_traffic[loop.index0-1].dt %}
+                                <span class="badge badge-secondary">Superato</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if sorted_traffic|length > 10 %}
+            <div class="text-center p-3">
+                <button class="btn btn-outline-primary btn-sm" id="show-all-traffic">
+                    Mostra tutto lo storico
+                </button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Modal per storico completo -->
+    <div class="modal fade" id="fullHistoryModal" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Storico Completo Modifiche Traffico</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="table-responsive" style="max-height: 600px; overflow-y: auto;">
+                        <table class="table table-hover">
+                            <thead style="position: sticky; top: 0; background-color: #fff; z-index: 1;">
+                                <tr>
+                                    <th>Timestamp</th>
+                                    <th>Digital Twin</th>
+                                    <th>Azione</th>
+                                    <th>Stato</th>
+                                </tr>
+                            </thead>
+                            <tbody id="full-traffic-history">
+                                {% for item in sorted_traffic %}
+                                <tr class="traffic-row {{ item.dt|lower }}">
+                                    <td>{{ item.timestamp|timestamp_to_datetime }}</td>
+                                    <td>
+                                        <span
+                                            class="badge {% if item.dt == 'SISMA' %}badge-info{% else %}badge-primary{% endif %}">
+                                            {{ item.dt }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span
+                                            class="badge {% if item.status == 'open' %}badge-success{% else %}badge-danger{% endif %}">
+                                            {{ 'Apertura' if item.status == 'open' else 'Chiusura' }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        {% if item == sorted_traffic[0] or
+                                        (item.dt != sorted_traffic[loop.index0-1].dt and
+                                        sorted_traffic[loop.index0-1].timestamp > item.timestamp) %}
+                                        <span class="badge badge-secondary">Precedente</span>
+                                        {% elif loop.index0 > 0 and item.dt == sorted_traffic[loop.index0-1].dt %}
+                                        <span class="badge badge-secondary">Superato</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Chiudi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Status indicator */
+    .status-indicator-large {
+        width: 100px;
+        height: 100px;
+        border-radius: 50%;
+        transition: all 0.5s ease;
+    }
+
+    .online {
+        background-color: #28a745;
+        box-shadow: 0 0 20px #28a745;
+        animation: pulse 2s infinite;
+    }
+
+    .offline {
+        background-color: #dc3545;
+        box-shadow: 0 0 10px #dc3545;
+    }
+
+    .disconnected {
+        background-color: #6c757d;
+        box-shadow: 0 0 10px #6c757d;
+    }
+
+    .processing {
+        background-color: #17a2b8;
+        box-shadow: 0 0 20px #17a2b8;
+        animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+        0% {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        50% {
+            transform: scale(1.1);
+            opacity: 0.7;
+        }
+
+        100% {
+            transform: scale(1);
+            opacity: 1;
+        }
+    }
+
+    /* Status card */
+    .status-card {
+        text-align: center;
+        padding: 20px;
+        background-color: #f8f9fa;
+        border-radius: 10px;
+        box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.05);
+    }
+
+    /* Chart container */
+    .chart-container {
+        height: 300px;
+        position: relative;
+    }
+
+    /* Stat boxes */
+    .stat-box {
+        padding: 15px;
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.05);
+    }
+
+    .stat-box h3 {
+        font-size: 1.8rem;
+        font-weight: 700;
+        margin-bottom: 5px;
+        color: #1a73e8;
+    }
+
+    .stat-box p {
+        margin-bottom: 0;
+        color: #5f6368;
+        font-weight: 500;
+    }
+
+    /* Traffic controls */
+    .traffic-controls {
+        padding: 15px;
+        background-color: #f8f9fa;
+        border-radius: 10px;
+        box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.05);
+    }
+
+    /* Badge styling */
+    .badge-pill {
+        padding: 0.4em 0.8em;
+        font-size: 75%;
+    }
+</style>
+
+<!-- Valori nascosti per JavaScript -->
+<input type="hidden" id="sisma-traffic-open" value="{{ sisma_traffic_open|lower }}">
+<input type="hidden" id="dmg-traffic-open" value="{{ dmg_traffic_open|lower }}">
+<input type="hidden" id="sisma-connected-status" value="{{ sisma_connected|lower }}">
+<input type="hidden" id="dmg-connected-status" value="{{ dmg_connected|lower }}">
+<input type="hidden" id="can-change-sisma" value="{{ can_change_sisma|lower }}">
+<input type="hidden" id="can-change-dmg" value="{{ can_change_dmg|lower }}">
+<script src="/static/traffic.js"></script>
+{% endblock %}

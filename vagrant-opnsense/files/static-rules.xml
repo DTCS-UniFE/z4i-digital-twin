@@ -1,0 +1,111 @@
+    <rule>
+      <type>pass</type>
+      <ipprotocol>inet</ipprotocol>
+      <statetype>keep state</statetype>
+      <descr>Allow SSH on all interfaces</descr>
+      <direction>in</direction>
+      <floating>yes</floating>
+      <quick>1</quick>
+      <protocol>tcp</protocol>
+      <source>
+        <any>1</any>
+      </source>
+      <destination>
+        <any>1</any>
+        <port>22</port>
+      </destination>
+    </rule>
+    <rule uuid="b37bc96e-eb0c-46d5-ad0c-2cf929fa2e6a">
+      <enabled>1</enabled>
+      <statetype>keep</statetype>
+      <state-policy/>
+      <sequence>1</sequence>
+      <action>pass</action>
+      <quick>1</quick>
+      <descr>Allow ICMP (Ping) for all interfaces</descr>
+      <direction>in</direction>
+      <floating>yes</floating>
+      <log>1</log>
+      <quick>1</quick>
+      <protocol>icmp</protocol>
+      <source>
+        <any>1</any>
+      </source>
+      <destination>
+        <any>1</any>
+      </destination>
+    </rule>
+    <rule uuid="7e4e075d-5f4e-421f-a0fd-cb3c7789da3f">
+      <type>pass</type>
+      <interface>opt2</interface>
+      <ipprotocol>inet</ipprotocol>
+      <statetype>keep state</statetype>
+      <descr>Allow Web GUI access from OPT2 address (HTTP)</descr>
+      <direction>in</direction>
+      <log>1</log>
+      <quick>1</quick>
+      <protocol>tcp</protocol>
+      <source>
+        <any>1</any>
+      </source>
+      <destination>
+        <network>opt2ip</network>
+        <port>80</port>
+      </destination>
+    </rule>
+    <rule uuid="a61c7c85-3b29-4d7d-874c-1ac33951deb3">
+      <type>pass</type>
+      <interface>opt2</interface>
+      <ipprotocol>inet</ipprotocol>
+      <statetype>keep state</statetype>
+      <descr>Allow Web GUI access from OPT2 address</descr>
+      <direction>in</direction>
+      <log>1</log>
+      <quick>1</quick>
+      <protocol>tcp</protocol>
+      <source>
+        <any>1</any>
+      </source>
+      <destination>
+        <network>opt2ip</network>
+        <port>443</port>
+      </destination>
+    </rule>
+    <rule uuid="37cf0a15-0ed2-4fb8-ab23-3739603bc55d">
+      <type>pass</type>
+      <interface>opt2</interface>
+      <ipprotocol>inet</ipprotocol>
+      <statetype>keep state</statetype>
+      <descr>Allow healthcheck connection to DMG SDT</descr>
+      <direction>in</direction>
+      <floating>yes</floating>
+      <log>1</log>
+      <quick>1</quick>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.10.10.10/32</address>
+      </source>
+      <destination>
+        <address>192.168.60.10</address>
+        <port>6000</port>
+      </destination>
+    </rule>
+    <rule uuid="221053fa-b873-4b08-bd44-04e465309df3">
+      <type>pass</type>
+      <interface>opt2</interface>
+      <ipprotocol>inet</ipprotocol>
+      <statetype>keep state</statetype>
+      <descr>Allow healthcheck connection to AD (SISMA) SDT</descr>
+      <direction>in</direction>
+      <floating>yes</floating>
+      <log>1</log>
+      <quick>1</quick>
+      <protocol>tcp</protocol>
+      <source>
+        <address>10.10.10.10/32</address>
+      </source>
+      <destination>
+        <address>192.168.60.10</address>
+        <port>6001</port>
+      </destination>
+    </rule>

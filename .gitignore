@@ -1,0 +1,36 @@
+# Python folders
+venv/
+__pycache__/
+.pytest_cache/
+
+# SonarQube
+.sonar/
+sonar-project.properties
+
+# VScode
+.vscode/
+
+# For simple tests
+test_dmg/
+test_sisma/
+
+# Logs
+*.log
+*.json
+
+# Keys
+*.pem
+*.der
+
+# Mosquitto
+**/mosquitto/data
+**/mosquitto/log
+
+# VM images
+vm-images/
+
+# Vagrant
+.vagrant/
+
+# Leftovers
+old/

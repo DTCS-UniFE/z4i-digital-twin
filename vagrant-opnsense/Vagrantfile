@@ -1,0 +1,241 @@
+# Adattato da https://github.com/punktDe/vagrant-opnsense
+# Licenza del progetto:
+#
+# Copyright 2021 punkt.de GmbH
+# ============================
+#
+# Redistribution and use in source and binary forms, with or without modification,
+# are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+# ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+# WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+# IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+# INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+# BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+# LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+# THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+# NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+# IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Vagrant.configure(2) do |config|
+
+  #
+  # General settings
+  #
+
+  # L'immagine FreeBSD di Punktde è più leggera e richiede molto meno tempo
+  # per avviarsi rispetto all'immagine ufficiale di FreeBSD
+  $opnsense_box = 'punktde/freebsd-141-ufs' # Which base box to use
+  #$opnsense_release = '24.7'                # Which OPNsense release to install
+  #$opnsense_box = 'freebsd/FreeBSD-14.1-STABLE' # Which base box to use
+  $opnsense_release = '25.7'                # Which OPNsense release to install
+
+  $lan_ip_address = '192.168.56.123'
+  $opt1_ip_address = "192.168.60.123"
+  $opt2_ip_address = "10.10.10.123"
+
+  CONFIG_FILE = "/usr/local/etc/config.xml"
+  SAMPLE_CONFIG_FILE = "/usr/local/etc/config.xml.sample"
+  TEMP_CONFIG_FILE = "/tmp/config.xml"
+
+  #
+  # Box configuration
+  #
+
+  # First boots can take a long time due to DHCP requests failing
+  # to get a response. This is OK because we will set our IP addressess
+  # manually; we just have to wait for DHCP requests to timeout.
+  config.vm.boot_timeout = 1200
+
+  config.vm.synced_folder '.', '/vagrant', disabled: true
+
+  config.ssh.shell = '/bin/sh'
+  config.ssh.keep_alive = true
+
+  config.vm.box = $opnsense_box
+
+  # Scheda 1: NAT, impostata automaticamente da Vagrant
+  # Interfaccia WAN, nome em0
+
+  # Scheda 2: hostonly, per accedere noi all'interfaccia Web
+  # Interfaccia LAN, nome em1
+  config.vm.network 'private_network',
+    ip: $lan_ip_address,
+    :adapter => 2
+
+  # Scheda 3: intnet "edgenetwork", comunicazione Edge - Firewall
+  # OPT1, nome em2
+  config.vm.network "private_network",
+    virtualbox__intnet: "edgenetwork",
+    ip: $opt1_ip_address,
+    :adapter => 3
+
+  # Scheda 3: intnet "edgenetwork", comunicazione Private - Firewall
+  # OPT2, nome em3
+  config.vm.network "private_network",
+    virtualbox__intnet: "privatenetwork",
+    ip: $opt2_ip_address,
+    :adapter => 4
+
+  config.vm.provider 'virtualbox' do |vb|
+    vb.name = "opnsense-dts"
+    vb.memory = 4096
+    vb.cpus = 2
+    
+    # Apre la finestra della VM
+    vb.gui = true
+  end
+
+  #
+  # Bootstrap OPNsense
+  #
+
+  config.vm.provision "file", source: "files", destination: "files"
+
+  config.vm.provision 'shell', inline: <<-SHELL
+    # Per vedere lo stato di partenza dal quale facciamo queste
+    # modifiche, vedere il file /usr/local/etc/config.xml.sample
+
+    opnsense_release=#{$opnsense_release}
+    config_file=#{CONFIG_FILE}
+    temp_config_file=#{TEMP_CONFIG_FILE}
+    sample_config_file=#{SAMPLE_CONFIG_FILE}
+    lan_ip_address=#{$lan_ip_address}
+
+    echo "Configuration: opnsense_release=${opnsense_release} config_file=${config_file} sample_config_file=${sample_config_file} temp_config_file=${temp_config_file}"
+    sleep 5
+
+    # Se il file non esiste, è la prima volta che accendiamo la macchina
+    if [ ! -f ./opnsense-bootstrap.sh ]; then
+      echo "Downloading OPNsense bootstrap script..."
+      # Download the OPNsense bootstrap script
+      fetch -o opnsense-bootstrap.sh https://raw.githubusercontent.com/opnsense/update/master/src/bootstrap/opnsense-bootstrap.sh.in
+      # Remove reboot command from bootstrap script - we will do so manually later
+      sed -i '' -e '/reboot$/d' opnsense-bootstrap.sh
+
+      # Remove pkg unlock command from bootstrap script, which causes an error due to an upstream bug.
+      # https://github.com/freebsd/pkg/issues/2278
+      # This won't hurt even with the bug eventually fixed, because we don't have any locked packages.
+      sed -i '' -e '/pkg unlock/d' opnsense-bootstrap.sh
+
+      # Start bootstrap
+      sh ./opnsense-bootstrap.sh -r ${opnsense_release} -y
+    else
+      # Se il file esiste, abbiamo già fatto il provisioning, quindi partiamo dalla configurazione
+      # di esempio, e dopo averla modificata sostituiamo la configurazione esistente
+      echo "OPNsense already installed and provisioned. Not reinstalling, recreating configuration..."
+    fi
+
+    # Copy sample configuration to temp file
+    cp ${sample_config_file} ${temp_config_file}
+
+    # Now we configure OPNsense as needed
+
+    # Set correct interface names so OPNsense's order matches Vagrant's
+    sed -i '' -e 's/mismatch0/em1/' ${temp_config_file}
+    sed -i '' -e 's/mismatch1/em0/' ${temp_config_file}
+
+    # Remove IPv6 configuration from WAN
+    sed -i '' -e '/<ipaddrv6>dhcp6<[/]ipaddrv6>/d' ${temp_config_file}
+
+    # Remove IPv6 configuration from LAN
+    sed -i '' -e '/<ipaddrv6>track6<[/]ipaddrv6>/d' ${temp_config_file}
+    sed -i '' -e '/<subnetv6>64<[/]subnetv6>/d' ${temp_config_file}
+    sed -i '' -e '/<track6-interface>wan<[/]track6-interface>/d' ${temp_config_file}
+    sed -i '' -e '/<track6-prefix-id>0<[/]track6-prefix-id>/d' ${temp_config_file}
+
+    # Change OPNsense LAN IP addresses to VirtualBox compatible one
+    sed -i '' -e "s/192\.168\.1\.1</#{$lan_ip_address}</" ${temp_config_file}
+
+    # Change DHCP range to match LAN IP address
+    lan_net=$(echo "${lan_ip_address}" | sed 's/\.[0-9]*$//')
+    sed -i '' -e "s/192\.168\.1\./${lan_net}./" ${temp_config_file}
+
+    # Add OPT1 and OPT2 interfaces
+    sed -i '' -e '/<interfaces>/r files/additional-interfaces.xml' ${temp_config_file}
+
+    # Set correct timezone
+    sed -i '' 's|<timezone>Etc/UTC</timezone>|<timezone>Europe/Rome</timezone>|g' ${temp_config_file}
+
+    # Enable SSH by default
+    sed -i '' -e '/<group>admins<[/]group>/a\\
+      <enabled>enabled</enabled>
+    ' ${temp_config_file}
+
+    # Add NAT rules
+    sed -i '' -e '/<nat>/r files/nat-rules.xml' ${temp_config_file}
+
+    # Add Firewall > Rules rules:
+    # - Allow SSH on all interfaces
+    # - Allow ICMP (Ping) on all interfaces
+    # - Add NAT (forward from opt2ip to SDT's ip :5000)
+    # - Add NAT (forward from opt2ip to SDT's ip :5001)
+    sed -i '' -e '/<filter>/r files/static-rules.xml' ${temp_config_file}
+
+    # Add Firewall > Automation rules
+    sed -i '' -e '/<opnsense>/r files/automation-rules.xml' ${temp_config_file}
+
+    # Do not block private networks on WAN
+    sed -i '' -e '/<blockpriv>1<[/]blockpriv>/d' ${temp_config_file}
+
+    # Reset shell of Vagrant user
+    /usr/sbin/pw usermod vagrant -s /bin/sh
+
+    # Create XML config for Vagrant user
+    cat <<EOF > files/vagrant.xml
+    <user>
+      <name>vagrant</name>
+      <descr>Vagrant User</descr>
+      <scope>system</scope>
+      <groupname>admins</groupname>
+      <password>*</password>
+      <uid>1001</uid>
+      <shell>/bin/sh</shell>
+      <authorizedkeys>$(b64encode -r dummy <.ssh/authorized_keys | tr -d '\n')</authorizedkeys>
+    </user>
+EOF
+
+    # Add API keys to root user, for easier configuration of ADT ("private")
+    sed -i '' -e '/<name>root<[/]name>/r files/root-apikey.xml' ${temp_config_file}
+
+    # Add Vagrant user - OPNsense style
+    sed -i '' -e '/<[/]member>/a\\
+      <member>1001</member>
+    ' ${temp_config_file}
+
+    sed -i '' -e '/<[/]user>/r files/vagrant.xml' ${temp_config_file}
+
+    # Remove initial wizard setup
+    sed -i '' '/<trigger_initial_wizard[/]>/d' ${temp_config_file}
+
+    # Change home directory to group nobody
+    chgrp -R nobody /home/vagrant
+
+    # Change sudoers file to reference user instead of group
+    # NOTA: questo file non viene creato durante l'installazione,
+    # non esiste. Forse non serve nemmeno per quello che dobbiamo
+    # fare noi.
+    #sed -i '' -e 's/^%//' /usr/local/etc/sudoers.d/vagrant
+
+    # Now copy our configuration to the correct location
+    cp ${temp_config_file} ${config_file}
+
+    # By removing the *real*, *live* config file, OPNsense will
+    # recreate it based on our config file (/usr/local/etc/config.xml).
+    echo "Deleting config file so OPNsense updates it..."
+    rm /conf/config.xml
+
+    # Reboot
+    echo "Done! Rebooting..."
+    shutdown -r now
+
+  SHELL
+end
